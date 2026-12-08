@@ -963,10 +963,19 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP","
 <button type="button" class="tile" data-adm="adm-memo" style="--tc:var(--acc)"><span class="ic">📝</span><b>管理者メモ</b><span>管理者だけが見られるメモ</span></button>
 <button type="button" class="tile" data-adm="adm-export" style="--tc:var(--et)"><span class="ic">📤</span><b>データの書き出し</b><span>CSVで書き出す</span></button>
 <button type="button" class="tile" data-adm="adm-cleanup" style="--tc:var(--bad)"><span class="ic">🗑️</span><b>データの整理</b><span>記録の削除</span></button>
+<button type="button" class="tile" data-adm="adm-unrep" style="--tc:var(--bad)"><span class="ic">🚨</span><b>未報告リスト</b><span>稼働予定なのに実績報告がない人</span></button>
 <button type="button" class="tile" data-adm="adm-emp" style="--tc:var(--navy)"><span class="ic">🔐</span><b>社員専用ページの管理</b><span>パスワード・申請・資料・社員名簿</span></button>
 <button type="button" class="tile" data-adm="adm-password" style="--tc:var(--lt)"><span class="ic">🔑</span><b>パスワードの変更</b><span>管理者パスワードの変更</span></button>
 </div>
 </div>
+<section class="adm-page" id="adm-unrep" hidden><button class="back" data-adm="menu">管理者メニューへ戻る</button>
+<div class="card"><h2 style="margin:0 0 6px">未報告リスト</h2>
+<p class="note" style="margin-top:0">シフトに入っているのに、その日の実績報告（MNP・新規・ゴールドのいずれか）がまだ1件もない人を表示します。</p>
+<div style="display:flex;gap:8px;align-items:center;margin:8px 0"><button type="button" id="ur-prev" class="btn" style="border:0;border-radius:6px;padding:6px 12px;cursor:pointer;background:var(--acc)">◀</button><input type="date" id="ur-date" style="padding:6px"><button type="button" id="ur-next" class="btn" style="border:0;border-radius:6px;padding:6px 12px;cursor:pointer;background:var(--acc)">▶</button><button type="button" id="ur-today" class="btn" style="border:0;border-radius:6px;padding:6px 12px;cursor:pointer;background:var(--acc)">今日</button></div>
+<div id="ur-sum" style="font-weight:700;margin:6px 0"></div>
+<div id="ur-list" style="font-size:14px"></div>
+<p class="note" style="font-size:12px">※「実績ゼロ」の人も未報告として表示されます。シフトまたは報告が更新されると自動で更新されます。</p>
+</div></section>
 <section class="adm-page" id="adm-emp" hidden><button class="back" data-adm="menu">管理者メニューへ戻る</button>
 <div class="card em-adm"><h2>社員専用ページの管理</h2>
 <p class="note" style="margin-top:0">TOPページの「社員専用」に表示する内容と、入室用のパスワードをここで管理します。パスワードは、管理者パスワードとは別に設定します。</p>
@@ -3252,7 +3261,7 @@ Promise.all([claude.use("user"),claude.use("db")]).then(function(r){
       $("a-uid").textContent=fu?("ログイン中: "+fu.email+" ／ あなたのUID: "+fu.uid+"（管理者の書き込み権限が有効にならない場合は、このUIDをFirestoreのadminsコレクションに登録してください）"):"";
     }catch(e){}
   }
-  var ADM_PAGES=["adm-targets","adm-ashift","adm-agency","adm-noticelog","adm-memo","adm-cleanup","adm-export","adm-password","adm-access","adm-logs","adm-dayoff","adm-staff","adm-emp"];
+  var ADM_PAGES=["adm-targets","adm-ashift","adm-agency","adm-noticelog","adm-memo","adm-cleanup","adm-export","adm-password","adm-access","adm-logs","adm-dayoff","adm-staff","adm-emp","adm-unrep"];
   function showAdmPage(id){
     $("adm-menu").hidden=(id!=="menu");
     ADM_PAGES.forEach(function(p){$(p).hidden=(p!==id)});
@@ -3725,6 +3734,30 @@ $("tv-ok").onclick=function(){
     $("tv-fare").value="";$("tv-route").value="";$("tv-store").value="";$("tv-place").value="";
   }).catch(function(){msg("送信できませんでした。通信状態を確認してもう一度お試しください",1)}).then(function(){$("tv-ok").disabled=false});
 };
+})();
+(function(){
+function $(i){return document.getElementById(i)}
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function plain(v){var m=/^\(([^)]*)\)\s*(.*)$/.exec(v||"");return(m?m[2]:String(v||"")).trim()}
+function ymd(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+var blocks=[],events=[],cur=ymd(new Date());
+$("ur-date").value=cur;
+function render(){
+  var ds=$("ur-date").value||cur,rep={},work={};
+  events.forEach(function(e){if(e.siteAdjust)return;if(ymd(new Date(e.ts))===ds)rep[e.name]=(rep[e.name]||0)+1});
+  blocks.forEach(function(b){var c=b.cells||{};Object.keys(c).forEach(function(r){var v=(c[r]||{})[ds];if(!v)return;var n=plain(v);if(!n)return;(work[n]=work[n]||[]).push((b.agency?b.agency+"／":"")+(b.name||""))})});
+  var names=Object.keys(work).sort(),un=names.filter(function(n){return!rep[n]}),ok=names.length-un.length;
+  $("ur-sum").innerHTML=names.length?('稼働予定 '+names.length+'名　／　<span style="color:#c0392b">未報告 '+un.length+'名</span>　／　報告済み '+ok+'名'):"この日の稼働予定者はいません。";
+  $("ur-list").innerHTML=un.map(function(n){return'<div style="padding:8px 0;border-top:1px solid rgba(128,128,128,.25)"><b style="color:#c0392b">'+esc(n)+'</b>　<span style="color:#667">'+esc(work[n].filter(function(x,i,a){return a.indexOf(x)===i}).join("、"))+'</span></div>'}).join("")+(names.length&&!un.length?'<div style="color:#1a7f4b;padding:8px 0">全員報告済みです。</div>':"");
+}
+function shift(n){var d=new Date($("ur-date").value+"T00:00:00");d.setDate(d.getDate()+n);$("ur-date").value=ymd(d);render()}
+$("ur-prev").onclick=function(){shift(-1)};$("ur-next").onclick=function(){shift(1)};
+$("ur-today").onclick=function(){$("ur-date").value=ymd(new Date());render()};
+$("ur-date").onchange=render;
+claude.use("db").then(function(db){if(!db)return;
+db.collection("ashiftBlocks").onSnapshot(function(sn){blocks=sn.docs.map(function(x){return x.data()});render()},function(){});
+db.collection("events").onSnapshot(function(sn){events=sn.docs.map(function(x){return x.data()});render()},function(){});
+}).catch(function(){});
 })();
 (function(){
 var P=["home","report","jisseki","shift","pastsites","dayoff","notice","travel","employee","admin"];
