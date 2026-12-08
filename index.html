@@ -908,6 +908,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP","
 <label>申請対象日<input type="date" id="tv-date" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
 <div style="margin:0 0 10px"><div style="font-size:13px;margin-bottom:4px">申請区分</div>
 <label style="margin-right:14px"><input type="radio" name="tv-kind" value="稼働日" checked> 稼働日</label><label style="margin-right:14px"><input type="radio" name="tv-kind" value="移動日"> 移動日</label><label><input type="radio" name="tv-kind" value="その他"> その他</label></div>
+<div id="tv-hint" style="font-size:12px;margin:0 0 8px;color:#1a7f4b"></div>
 <label>イベント店舗名（例：auStyle、UQスポット。移動日は翌日以降に入る予定の店舗）<input id="tv-store" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
 <label>イベント稼働場所（店舗内なら「店頭」。移動日は予定の稼働場所）<input id="tv-place" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
 <label>交通費（往復の金額・数字のみ）<input id="tv-fare" inputmode="numeric" placeholder="例：1280" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
@@ -3674,11 +3675,29 @@ function renderHist(){
     return'<div style="padding:6px 0;border-top:1px solid rgba(128,128,128,.25)"><b>'+esc(h.date)+'</b> '+esc(h.kind)+' ／ '+esc(h.store)+'（'+esc(h.place)+'） ／ <b>'+Number(h.fare).toLocaleString()+'円</b><br><span style="color:#667">'+esc(h.route)+'　送信 '+(d.getMonth()+1)+"/"+d.getDate()+" "+d.getHours()+":"+String(d.getMinutes()).padStart(2,"0")+'</span></div>';
   }).join("");
 }
+db.collection("ashiftBlocks").onSnapshot(function(sn){tvBlocks=sn.docs.map(function(x){return x.data()});autofill()},function(){});
 db.collection("staff").onSnapshot(function(sn){
   staff=sn.docs.map(function(x){var v=x.data();return{name:v.name||"",company:v.company,individual:v.individual,order:v.order||0}}).filter(function(v){return v.name}).sort(function(a,b){return a.order-b.order});
-  fillWho();
+  fillWho();autofill();
 },function(){});
-$("tv-who").onchange=pick;
+var tvBlocks=[],autoSt="",autoPl="";
+function plain(v){var m=/^\(([^)]*)\)\s*(.*)$/.exec(v||"");return(m?m[2]:String(v||"")).trim()}
+function shiftOn(n,ds){var out=[];tvBlocks.forEach(function(b){var c=b.cells||{};Object.keys(c).forEach(function(r){var v=(c[r]||{})[ds];if(v&&plain(v)===n&&out.indexOf(b)<0)out.push(b)})});return out}
+function nextShift(n,ds){var best=null,bd="";tvBlocks.forEach(function(b){var c=b.cells||{};Object.keys(c).forEach(function(r){var m=c[r]||{};Object.keys(m).forEach(function(dk){if(dk>ds&&m[dk]&&plain(m[dk])===n&&(!bd||dk<bd)){bd=dk;best=b}})})});return best?{b:best,d:bd}:null}
+function autofill(){
+  var n=$("tv-who").value,ds=$("tv-date").value,h=$("tv-hint"),st=$("tv-store"),pl=$("tv-place"),kind=(document.querySelector('input[name="tv-kind"]:checked')||{}).value;
+  h.textContent="";
+  if(!n||!ds||!tvBlocks.length)return;
+  var cur=shiftOn(n,ds),b=null,note="";
+  if(kind==="移動日"||!cur.length){var nx=nextShift(n,ds);if(nx){b=nx.b;note=nx.d+" の予定現場"}}
+  if(!b&&cur.length){b=cur[0];note="この日のシフト"}
+  if(!b){h.style.color="#a60";h.textContent="この日以降のシフトが見つかりません。手入力してください。";return}
+  var nm=b.name||"";
+  if(!st.value||st.value===autoSt){st.value=nm;autoSt=nm}
+  if(!pl.value||pl.value===autoPl){pl.value="店頭";autoPl="店頭"}
+  h.style.color="#1a7f4b";h.textContent="シフトから自動入力しました（"+note+"："+(b.agency?b.agency+"／":"")+nm+"）。違う場合は直してください。";
+}
+$("tv-who").onchange=function(){pick();autofill()};$("tv-date").onchange=autofill;Array.prototype.forEach.call(document.querySelectorAll('input[name="tv-kind"]'),function(r){r.onchange=autofill});
 $("tv-date").value=today();
 function msg(t,bad){var m=$("tv-msg");m.textContent=t;m.style.color=bad?"#c0392b":"#1a7f4b"}
 $("tv-ok").onclick=function(){
