@@ -1030,7 +1030,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP","
 <div id="as-bl-list" style="margin-bottom:10px"></div>
 <form id="as-bl-f" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
 <select id="as-bl-ag" required style="flex:1 1 140px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px"></select>
-<input id="as-bl-nm" required maxlength="60" placeholder="店舗名（例：シーナシーナ青森/東晴）" style="flex:2 1 220px">
+<input id="as-bl-st" required maxlength="40" placeholder="店舗名（例：シーナシーナ青森）" style="flex:1 1 150px"><input id="as-bl-vn" maxlength="40" placeholder="イベント会場名（例：東晴）" style="flex:1 1 150px"><input id="as-bl-pl" maxlength="20" placeholder="稼働場所（任意・例：店頭）" style="flex:1 1 130px"><span id="as-bl-pv" style="flex:1 1 100%;font-size:12px;color:var(--sub)"></span>
 <label style="font-size:13px;color:var(--sub)">開始<input id="as-bl-start" type="date" required style="display:block;margin-top:2px"></label>
 <label style="font-size:13px;color:var(--sub)">終了<input id="as-bl-end" type="date" required style="display:block;margin-top:2px"></label>
 <label style="font-size:13px;color:var(--sub)">週目<select id="as-bl-week" required style="display:block;margin-top:2px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 6px">
@@ -2812,7 +2812,7 @@ Promise.all([claude.use("user"),claude.use("db")]).then(function(r){
       ev.preventDefault();
       var n=$("stfco-nm").value.trim();if(!n)return;
       db.collection("staffCompanies").add({name:n,order:Date.now()}).catch(function(){alert("追加できませんでした。")});
-      this.reset();
+      this.reset();asBlPrev();
     };
     function render2(){
       $("stf-list").innerHTML=st2.length?st2.map(function(s){
@@ -3192,13 +3192,16 @@ Promise.all([claude.use("user"),claude.use("db")]).then(function(r){
         document.addEventListener("pointerup",function(){clearPress();document.removeEventListener("pointermove",cancelOnMove)},{once:true});
       });
     })();
+    function asBlName(a,b,c){return a+(b?"/"+b:"")+(c?"（"+c+"）":"")}
+    function asBlPrev(){var a=$("as-bl-st").value.trim();$("as-bl-pv").textContent=a?"表示：【"+asBlName(a,$("as-bl-vn").value.trim(),$("as-bl-pl").value.trim())+"】":""}
+    ["as-bl-st","as-bl-vn","as-bl-pl"].forEach(function(i){$(i).oninput=asBlPrev});
     $("as-bl-f").onsubmit=function(ev){
       ev.preventDefault();
-      var ag=$("as-bl-ag").value,nm=$("as-bl-nm").value.trim(),s=$("as-bl-start").value,e=$("as-bl-end").value,wk=$("as-bl-week").value;
+      var ag=$("as-bl-ag").value,stn=$("as-bl-st").value.trim(),vn=$("as-bl-vn").value.trim(),pl=$("as-bl-pl").value.trim(),nm=asBlName(stn,vn,pl),s=$("as-bl-start").value,e=$("as-bl-end").value,wk=$("as-bl-week").value;
       if(!ag||!nm||!s||!e||!wk)return;
       if(s>e){alert("終了日は開始日より後にしてください。");return}
       var mt=N2($("as-bl-target").value),gt=N2($("as-bl-gold").value);
-      db.collection("ashiftBlocks").add({agency:ag,name:nm,start:s,end:e,week:wk,order:Date.now(),cells:{},mnpTarget:mt,newTarget:0,goldTarget:gt,slots:2}).catch(fail2);
+      db.collection("ashiftBlocks").add({agency:ag,name:nm,store:stn,venue:vn,place:pl,start:s,end:e,week:wk,order:Date.now(),cells:{},mnpTarget:mt,newTarget:0,goldTarget:gt,slots:2}).catch(fail2);
       this.reset();
     };
     $("as-bl-list").onclick=function(ev){
