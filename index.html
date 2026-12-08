@@ -3696,6 +3696,13 @@ var tvBlocks=[],autoSt="",autoPl="";
 function plain(v){var m=/^\(([^)]*)\)\s*(.*)$/.exec(v||"");return(m?m[2]:String(v||"")).trim()}
 function shiftOn(n,ds){var out=[];tvBlocks.forEach(function(b){var c=b.cells||{};Object.keys(c).forEach(function(r){var v=(c[r]||{})[ds];if(v&&plain(v)===n&&out.indexOf(b)<0)out.push(b)})});return out}
 function nextShift(n,ds){var best=null,bd="";tvBlocks.forEach(function(b){var c=b.cells||{};Object.keys(c).forEach(function(r){var m=c[r]||{};Object.keys(m).forEach(function(dk){if(dk>ds&&m[dk]&&plain(m[dk])===n&&(!bd||dk<bd)){bd=dk;best=b}})})});return best?{b:best,d:bd}:null}
+function bSplit(b){
+  if(b.store||b.venue)return[b.store||"",b.venue||b.place||""];
+  var t=String(b.name||""),pl="",m=/（([^）]*)）\s*$/.exec(t);
+  if(m){pl=m[1];t=t.slice(0,m.index)}
+  var i=t.indexOf("/");
+  return i<0?[t.trim(),pl]:[t.slice(0,i).trim(),t.slice(i+1).trim()||pl];
+}
 function autofill(){
   var n=$("tv-who").value,ds=$("tv-date").value,h=$("tv-hint"),st=$("tv-store"),pl=$("tv-place"),kind=(document.querySelector('input[name="tv-kind"]:checked')||{}).value;
   h.textContent="";
@@ -3704,10 +3711,10 @@ function autofill(){
   if(kind==="移動日"||!cur.length){var nx=nextShift(n,ds);if(nx){b=nx.b;note=nx.d+" の予定現場"}}
   if(!b&&cur.length){b=cur[0];note="この日のシフト"}
   if(!b){h.style.color="#a60";h.textContent="この日以降のシフトが見つかりません。手入力してください。";return}
-  var nm=b.name||"";
+  var sp=bSplit(b),nm=sp[0],pv=sp[1]||"店頭";
   if(!st.value||st.value===autoSt){st.value=nm;autoSt=nm}
-  if(!pl.value||pl.value===autoPl){pl.value="店頭";autoPl="店頭"}
-  h.style.color="#1a7f4b";h.textContent="シフトから自動入力しました（"+note+"："+(b.agency?b.agency+"／":"")+nm+"）。違う場合は直してください。";
+  if(!pl.value||pl.value===autoPl){pl.value=pv;autoPl=pv}
+  h.style.color="#1a7f4b";h.textContent="シフトから自動入力しました（"+note+"："+(b.agency?b.agency+"／":"")+(b.name||nm)+"）。違う場合は直してください。";
 }
 $("tv-who").onchange=function(){pick();autofill()};$("tv-date").onchange=autofill;Array.prototype.forEach.call(document.querySelectorAll('input[name="tv-kind"]'),function(r){r.onchange=autofill});
 $("tv-date").value=today();
