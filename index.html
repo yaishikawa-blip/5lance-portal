@@ -600,6 +600,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP","
 <button class="tile" data-p="shift" style="--tc:var(--et)"><span class="ic">🗓️</span><b>シフト管理</b><span>週ごとのシフトを確認</span></button>
 <button class="tile" data-p="notice" style="--tc:var(--lt)"><span class="ic">📢</span><b>情報共有</b><span>社内への連絡事項</span></button>
 <button class="tile" data-p="pastsites" style="--tc:var(--navy)"><span class="ic">🗂️</span><b>過去現場データ</b><span>終了した現場の記録を確認</span></button>
+<button type="button" class="tile" data-p="travel" style="--tc:var(--et)"><span class="ic">🚃</span><b>交通費申請</b><span>申請内容を送信（スプレッドシートに自動反映）</span></button>
 <button type="button" class="tile" data-p="employee" style="--tc:var(--navy)"><span class="ic">🔐</span><b>社員専用</b><span>申請・資料・社員名簿（パスワード制）</span></button>
 <button class="tile" data-p="admin" id="t-admin" style="--tc:var(--bad)" hidden><span class="ic">🔒</span><b>管理者専用</b><span>パスワードが必要です</span></button>
 </div>
@@ -894,6 +895,28 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP","
 <div class="msg" id="do-msg" role="status" style="margin-top:8px;font-size:13px"></div>
 </div>
 </div>
+</section>
+<section id="travel" role="tabpanel" hidden>
+<button class="back" data-p="home">トップへ戻る</button>
+<h1 style="font-size:22px;margin:0 0 14px">交通費申請</h1>
+<div class="card">
+<p style="margin:0 0 12px;font-size:13px">ここから送信した内容は、これまでのGoogleフォームと同じスプレッドシートに自動で反映されます。</p>
+<div id="tv-form">
+<label>氏名（登録名から選択）<select id="tv-who" style="width:100%;padding:8px;margin:4px 0 10px"></select></label>
+<div style="display:flex;gap:8px"><label style="flex:1">姓<input id="tv-sei" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label><label style="flex:1">名<input id="tv-mei" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label></div>
+<label>所属会社名（「株式会社」は付けない／個人事業主は「個人事業主」）<input id="tv-co" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
+<label>申請対象日<input type="date" id="tv-date" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
+<div style="margin:0 0 10px"><div style="font-size:13px;margin-bottom:4px">申請区分</div>
+<label style="margin-right:14px"><input type="radio" name="tv-kind" value="稼働日" checked> 稼働日</label><label style="margin-right:14px"><input type="radio" name="tv-kind" value="移動日"> 移動日</label><label><input type="radio" name="tv-kind" value="その他"> その他</label></div>
+<label>イベント店舗名（例：auStyle、UQスポット。移動日は翌日以降に入る予定の店舗）<input id="tv-store" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
+<label>イベント稼働場所（店舗内なら「店頭」。移動日は予定の稼働場所）<input id="tv-place" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
+<label>交通費（往復の金額・数字のみ）<input id="tv-fare" inputmode="numeric" placeholder="例：1280" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
+<label>交通経路<input id="tv-route" placeholder="例：新宿→大阪（新幹線）" style="width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box"></label>
+<p style="margin:0 0 10px;font-size:12px;color:var(--mut,#667)">※領収書の提出は不要です。</p>
+<button class="btn" id="tv-ok" style="border:0;border-radius:6px;padding:10px 18px;font-weight:700;cursor:pointer;background:var(--acc)">申請を送信する</button>
+<span id="tv-msg" style="margin-left:10px;font-size:13px"></span>
+</div></div>
+<div class="card"><h2 style="font-size:16px;margin:0 0 8px">送信した申請（この端末・あなたの氏名分）</h2><div id="tv-hist" style="font-size:13px"></div></div>
 </section>
 <section id="employee" role="tabpanel" hidden>
 <button class="back" data-p="home">トップへ戻る</button>
@@ -3619,7 +3642,73 @@ claude.use("db").then(function(d){
 }).catch(function(){});
 })();
 (function(){
-var P=["home","report","jisseki","shift","pastsites","dayoff","notice","employee","admin"];
+var FORM_URL="https://docs.google.com/forms/d/e/1FAIpQLSeeQ4D62O_Sgn0aEjtCjImGXE_yTSyU-n52t0CMMvCfgPprPw/formResponse";
+function $(i){return document.getElementById(i)}
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+var staff=[],hist=[],db=null;
+try{db=firebase.firestore()}catch(e){return}
+function coName(v){if(v.individual)return"個人事業主";return String(v.company||"").replace(/株式会社|（株）|\(株\)|㈱|有限会社/g,"").trim()}
+function splitName(n){var p=String(n||"").trim().split(/[\s　]+/);return p.length>1?[p[0],p.slice(1).join("")]:[p[0]||"",""]}
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function docRef(n){return db.doc("admin/trv_"+encodeURIComponent(n))}
+var unsub=null;
+function fillWho(){
+  var sel=$("tv-who"),cur="";try{cur=localStorage.getItem("trv-name")||""}catch(e){}
+  sel.innerHTML='<option value="">選択してください</option>'+staff.map(function(v){return'<option value="'+esc(v.name)+'">'+esc(v.name)+'</option>'}).join("");
+  if(cur)sel.value=cur;
+  pick();
+}
+function pick(){
+  var n=$("tv-who").value,v=staff.filter(function(x){return x.name===n})[0];
+  try{localStorage.setItem("trv-name",n)}catch(e){}
+  if(v){var p=splitName(v.name);$("tv-sei").value=p[0];$("tv-mei").value=p[1];$("tv-co").value=coName(v)}
+  if(unsub){unsub();unsub=null}
+  hist=[];renderHist();
+  if(n)unsub=docRef(n).onSnapshot(function(sn){hist=(sn.exists&&sn.data().items)||[];renderHist()},function(){});
+}
+function renderHist(){
+  var el=$("tv-hist");
+  if(!hist.length){el.innerHTML='<span style="color:#667">まだ申請はありません。</span>';return}
+  el.innerHTML=hist.slice().sort(function(a,b){return b.at-a.at}).slice(0,15).map(function(h){
+    var d=new Date(h.at);
+    return'<div style="padding:6px 0;border-top:1px solid rgba(128,128,128,.25)"><b>'+esc(h.date)+'</b> '+esc(h.kind)+' ／ '+esc(h.store)+'（'+esc(h.place)+'） ／ <b>'+Number(h.fare).toLocaleString()+'円</b><br><span style="color:#667">'+esc(h.route)+'　送信 '+(d.getMonth()+1)+"/"+d.getDate()+" "+d.getHours()+":"+String(d.getMinutes()).padStart(2,"0")+'</span></div>';
+  }).join("");
+}
+db.collection("staff").onSnapshot(function(sn){
+  staff=sn.docs.map(function(x){var v=x.data();return{name:v.name||"",company:v.company,individual:v.individual,order:v.order||0}}).filter(function(v){return v.name}).sort(function(a,b){return a.order-b.order});
+  fillWho();
+},function(){});
+$("tv-who").onchange=pick;
+$("tv-date").value=today();
+function msg(t,bad){var m=$("tv-msg");m.textContent=t;m.style.color=bad?"#c0392b":"#1a7f4b"}
+$("tv-ok").onclick=function(){
+  var n=$("tv-who").value,sei=$("tv-sei").value.trim(),mei=$("tv-mei").value.trim(),co=$("tv-co").value.trim(),date=$("tv-date").value,
+  kind=(document.querySelector('input[name="tv-kind"]:checked')||{}).value,store=$("tv-store").value.trim(),place=$("tv-place").value.trim(),
+  fare=$("tv-fare").value.replace(/[,，円\s]/g,"").replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248)}),route=$("tv-route").value.trim();
+  if(!n){msg("氏名を選択してください",1);return}
+  if(!sei||!mei||!co||!date||!kind||!store||!place||!fare||!route){msg("未入力の項目があります",1);return}
+  if(!/^\d+$/.test(fare)){msg("交通費は数字のみで入力してください",1);return}
+  var dup=hist.filter(function(h){return h.date===date&&h.kind===kind})[0];
+  if(dup&&!confirm(date+" の「"+kind+"」はすでに申請済みです。もう一度送信しますか？"))return;
+  if(!confirm(date+"／"+kind+"／"+fare+"円 を送信します。よろしいですか？"))return;
+  var p=new URLSearchParams(),y=date.split("-");
+  p.set("entry.194274413",co);p.set("entry.282198650",sei);p.set("entry.1573979347",mei);
+  p.set("entry.457800291",date);p.set("entry.457800291_year",y[0]);p.set("entry.457800291_month",String(+y[1]));p.set("entry.457800291_day",String(+y[2]));
+  p.set("entry.1422550682",kind);p.set("entry.347105445",store);p.set("entry.894838736",place);
+  p.set("entry.2071367489",fare);p.set("entry.1538908403",route);
+  p.set("fvv","1");p.set("pageHistory","0");
+  $("tv-ok").disabled=true;msg("送信中…");
+  fetch(FORM_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:p.toString()}).then(function(){
+    var items=hist.concat([{at:Date.now(),date:date,kind:kind,store:store,place:place,fare:Number(fare),route:route}]);
+    return docRef(n).set({items:items}).catch(function(){});
+  }).then(function(){
+    msg("送信しました。スプレッドシートへの反映をご確認ください。");
+    $("tv-fare").value="";$("tv-route").value="";$("tv-store").value="";$("tv-place").value="";
+  }).catch(function(){msg("送信できませんでした。通信状態を確認してもう一度お試しください",1)}).then(function(){$("tv-ok").disabled=false});
+};
+})();
+(function(){
+var P=["home","report","jisseki","shift","pastsites","dayoff","notice","travel","employee","admin"];
 function show(p){
   if(p==="admin"&&document.getElementById("t-admin").hidden)p="home";
   P.forEach(function(x){document.getElementById(x).hidden=(x!==p)});
